@@ -69,6 +69,9 @@ export function IntegrationsPage() {
   const syncJira = trpc.tickets.syncJira.useMutation({
     onSuccess: (data) => {
       utils.tickets.list.invalidate();
+      // Jira sync can create / update / close tickets in bulk;
+      // refresh the capacity map so the new state is reflected.
+      utils.org.capacities.invalidate();
       const perProj = data.perProject
         .map((p) => (p.error ? `${p.projectKey}: ${p.error}` : `${p.projectKey} ${p.count}`))
         .join(' • ');

@@ -213,6 +213,9 @@ export function TicketDetailModal({
   const assignMutation = trpc.tickets.assign.useMutation({
     onSuccess: () => {
       utils.tickets.list.invalidate();
+      // Assignment changes redistribute the ticket's score across a
+      // different set of people, so the capacity numbers shift too.
+      utils.org.capacities.invalidate();
       toast.push({ kind: 'success', title: 'Assigned to you' });
     },
     onError: (err) => toast.push({ kind: 'error', title: 'Assignment failed', message: err.message }),
@@ -221,6 +224,9 @@ export function TicketDetailModal({
   const updateTicket = trpc.tickets.update.useMutation({
     onSuccess: () => {
       utils.tickets.list.invalidate();
+      // Complexity points and status both feed the capacity formula —
+      // either change here needs to bust the capacity cache.
+      utils.org.capacities.invalidate();
       setEditingPoints(false);
     },
     onError: (err) => toast.push({ kind: 'error', title: 'Update failed', message: err.message }),

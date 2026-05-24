@@ -103,6 +103,9 @@ export function TasksPage() {
   const createMutation = trpc.tickets.create.useMutation({
     onSuccess: () => {
       utils.tickets.list.invalidate();
+      // New ticket adds to the assignees' open workload; bust the
+      // capacity cache so the bars update immediately.
+      utils.org.capacities.invalidate();
       setShowCreate(false);
       setTitle('');
       setDescription('');

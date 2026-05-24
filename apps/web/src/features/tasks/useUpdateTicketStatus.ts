@@ -41,6 +41,10 @@ export function useUpdateTicketStatus(listArgs: ListArgs) {
     },
     onSettled: () => {
       utils.tickets.list.invalidate(listArgs);
+      // A status change can move a ticket in or out of the "open"
+      // bucket the capacity formula reads from, so the per-member
+      // and team capacity numbers need a refresh too.
+      utils.org.capacities.invalidate();
     },
   });
 }
