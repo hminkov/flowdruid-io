@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { trpc } from '../lib/trpc';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useUserDetail } from '../hooks/useUserDetail';
+import { effectiveCapacity } from '../lib/capacity';
 import {
   AlertIcon,
   BriefcaseIcon,
@@ -246,6 +247,7 @@ export function TeamDetailDrawer({
               {members.map((m) => {
                 const palette = paletteFor(m.id);
                 const s = standupByUser.get(m.id);
+                const { capacity, fromStandup } = effectiveCapacity(s?.capacityPct);
                 return (
                   <button
                     key={m.id}
@@ -260,19 +262,22 @@ export function TeamDetailDrawer({
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm text-text-primary">{m.name}</div>
-                      {s && (
-                        <div className="mt-1 flex items-center gap-2">
-                          <div className="h-1 w-20 overflow-hidden rounded-full bg-surface-secondary">
-                            <div
-                              className={`h-full ${capacityTone(s.capacityPct)}`}
-                              style={{ width: `${s.capacityPct}%` }}
-                            />
-                          </div>
-                          <span className="text-[10px] text-text-tertiary">
-                            {s.capacityPct}%
-                          </span>
+                      <div
+                        className="mt-1 flex items-center gap-2"
+                        title={fromStandup ? "From today's standup" : 'No standup today'}
+                      >
+                        <div
+                          className={`h-1 w-20 overflow-hidden rounded-full bg-surface-secondary ${
+                            fromStandup ? '' : 'opacity-50'
+                          }`}
+                        >
+                          <div
+                            className={`h-full ${capacityTone(capacity)}`}
+                            style={{ width: `${capacity}%` }}
+                          />
                         </div>
-                      )}
+                        <span className="text-[10px] text-text-tertiary">{capacity}%</span>
+                      </div>
                     </div>
                     <span
                       className={`rounded-pill px-2 py-0.5 text-[10px] ${availabilityToneMap[m.availability]}`}

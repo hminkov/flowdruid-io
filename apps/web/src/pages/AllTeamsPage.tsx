@@ -13,6 +13,7 @@ import {
   ZapIcon,
 } from '../components/icons';
 import { useToast } from '../components/ui';
+import { effectiveCapacity } from '../lib/capacity';
 
 const availabilityTones: Record<string, string> = {
   AVAILABLE: 'bg-success-bg text-success-text',
@@ -234,22 +235,44 @@ export function AllTeamsPage() {
             <div className="space-y-2">
               {team.members.map((member) => {
                 const [bg, text] = paletteFor(member.id);
+                const memberStandup = (standupsTodayQuery.data ?? []).find(
+                  (s) => s.user.id === member.id,
+                );
+                const { capacity, fromStandup } = effectiveCapacity(memberStandup?.capacityPct);
                 return (
-                  <div key={member.id} className="flex items-center justify-between">
+                  <div key={member.id} className="flex items-center justify-between gap-2">
                     <button
                       type="button"
                       onClick={() => openUser(member.id)}
-                      className="-m-1 flex items-center gap-2 rounded p-1 text-left transition-colors duration-fast hover:bg-surface-secondary"
+                      className="-m-1 flex min-w-0 flex-1 items-center gap-2 rounded p-1 text-left transition-colors duration-fast hover:bg-surface-secondary"
                     >
                       <span
-                        className="flex h-6 w-6 items-center justify-center rounded-full text-xs"
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs"
                         style={{ background: bg, color: text }}
                       >
                         {member.initials}
                       </span>
-                      <span className="text-base text-text-primary">{member.name}</span>
+                      <span className="truncate text-base text-text-primary">{member.name}</span>
                     </button>
-                    <span className={`rounded-pill px-2 py-0.5 text-[10px] ${availabilityTones[member.availability]}`}>
+                    <div
+                      className="flex w-24 shrink-0 items-center gap-1.5"
+                      title={fromStandup ? "From today's standup" : 'No standup today'}
+                    >
+                      <div
+                        className={`h-1 flex-1 overflow-hidden rounded-full bg-surface-secondary ${
+                          fromStandup ? '' : 'opacity-50'
+                        }`}
+                      >
+                        <div
+                          className={`h-full ${capacityTone(capacity)}`}
+                          style={{ width: `${capacity}%` }}
+                        />
+                      </div>
+                      <span className="w-8 text-right text-[10px] tabular-nums text-text-tertiary">
+                        {capacity}%
+                      </span>
+                    </div>
+                    <span className={`shrink-0 rounded-pill px-2 py-0.5 text-[10px] ${availabilityTones[member.availability]}`}>
                       {member.availability.replace('_', ' ').toLowerCase()}
                     </span>
                   </div>
