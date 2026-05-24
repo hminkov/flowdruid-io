@@ -80,6 +80,12 @@ const Icon = {
       <path d="M14 2v6h6M8 13h8M8 17h5" />
     </svg>
   ),
+  Settings: (p: IconProps) => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" {...p}>
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9 1.65 1.65 0 0 0 4.27 7.18l-.06-.06A2 2 0 1 1 7.04 4.29l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  ),
   Inbox: (p: IconProps) => (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" {...p}>
       <path d="M22 12h-6l-2 3h-4l-2-3H2" />
@@ -140,6 +146,7 @@ const navSections: { label: string; items: NavItem[] }[] = [
       { path: '/all-teams', label: 'All teams', minRole: 'TEAM_LEAD', icon: Icon.Teams },
       { path: '/admin/users', label: 'Users & roles', minRole: 'ADMIN', icon: Icon.Users },
       { path: '/admin/integrations', label: 'Integrations', minRole: 'ADMIN', icon: Icon.Integrations },
+      { path: '/admin/workspace', label: 'Workspace', minRole: 'ADMIN', icon: Icon.Settings },
       { path: '/admin/activity', label: 'Activity', minRole: 'TEAM_LEAD', icon: Icon.Audit },
       { path: '/admin/audit', label: 'Audit log', minRole: 'ADMIN', icon: Icon.Audit },
     ],

@@ -4,6 +4,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useUserDetail } from '../hooks/useUserDetail';
 import { EmptyState, useToast } from '../components/ui';
 import { AlertIcon, MegaphoneIcon, SendIcon, SpinnerIcon, ZapIcon } from '../components/icons';
+import { capacityFor, capacityTone, toCapacityMap } from '../lib/capacity';
 
 export function StandupPage() {
   const { user } = useAuth();
@@ -11,7 +12,6 @@ export function StandupPage() {
   const [yesterday, setYesterday] = useState('');
   const [today, setToday] = useState('');
   const [blockers, setBlockers] = useState('');
-  const [capacityPct, setCapacityPct] = useState(50);
 
   const utils = trpc.useUtils();
   const todayStandup = trpc.standups.today.useQuery();
@@ -19,6 +19,8 @@ export function StandupPage() {
     teamId: user?.teamId ?? undefined,
     date: new Date().toISOString().slice(0, 10),
   });
+  const capacitiesQuery = trpc.org.capacities.useQuery();
+  const capacityMap = toCapacityMap(capacitiesQuery.data?.members);
 
   const toast = useToast();
   const postMutation = trpc.standups.post.useMutation({
@@ -28,7 +30,6 @@ export function StandupPage() {
       setYesterday('');
       setToday('');
       setBlockers('');
-      setCapacityPct(50);
       toast.push({ kind: 'success', title: 'Standup posted' });
     },
     onError: (err) => toast.push({ kind: 'error', title: 'Post failed', message: err.message }),
@@ -37,11 +38,8 @@ export function StandupPage() {
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!user?.teamId) return;
-    postMutation.mutate({ teamId: user.teamId, yesterday, today, blockers: blockers || undefined, capacityPct });
+    postMutation.mutate({ teamId: user.teamId, yesterday, today, blockers: blockers || undefined });
   };
-
-  const capacityTone = (pct: number) =>
-    pct >= 90 ? 'bg-capacity-full' : pct >= 70 ? 'bg-capacity-high' : 'bg-capacity-normal';
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -97,21 +95,6 @@ export function StandupPage() {
             />
           </div>
 
-          <div>
-            <label className="mb-2 flex items-center gap-1.5 text-sm text-text-secondary">
-              <ZapIcon className="h-3.5 w-3.5" />
-              Capacity: <span className="text-text-primary">{capacityPct}%</span>
-            </label>
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={capacityPct}
-              onChange={(e) => setCapacityPct(Number(e.target.value))}
-              className="range-slider"
-            />
-          </div>
-
           <button
             type="submit"
             disabled={postMutation.isPending}
@@ -138,11 +121,21 @@ export function StandupPage() {
                 </span>
                 <span className="text-md text-text-primary">{s.user.name}</span>
               </button>
-              <div className="flex items-center gap-2">
+              <div
+                className="flex items-center gap-2"
+                title={`${capacityFor(capacityMap, { id: s.user.id, availability: 'AVAILABLE' }).openPoints} open ticket pts`}
+              >
                 <div className="h-2 w-24 overflow-hidden rounded-full bg-surface-secondary">
-                  <div className={`h-full ${capacityTone(s.capacityPct)}`} style={{ width: `${s.capacityPct}%` }} />
+                  <div
+                    className={`h-full ${capacityTone(capacityFor(capacityMap, { id: s.user.id, availability: 'AVAILABLE' }).capacityPct)}`}
+                    style={{
+                      width: `${capacityFor(capacityMap, { id: s.user.id, availability: 'AVAILABLE' }).capacityPct}%`,
+                    }}
+                  />
                 </div>
-                <span className="text-xs text-text-tertiary">{s.capacityPct}%</span>
+                <span className="text-xs text-text-tertiary">
+                  {capacityFor(capacityMap, { id: s.user.id, availability: 'AVAILABLE' }).capacityPct}%
+                </span>
               </div>
             </div>
             <div className="space-y-1 text-sm">

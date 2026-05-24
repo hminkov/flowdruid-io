@@ -12,3 +12,12 @@ export const completeOnboardingSchema = z.object({
 });
 
 export type CompleteOnboardingInput = z.infer<typeof completeOnboardingSchema>;
+
+// Per-workspace "fully loaded" threshold in complexity points. Lower
+// bound 1 so divisions stay sane; upper bound 200 to catch typos
+// without restricting any sensible team config.
+export const updateFullLoadSchema = z.object({
+  fullLoadPoints: z.number().int().min(1).max(200),
+});
+
+export type UpdateFullLoadInput = z.infer<typeof updateFullLoadSchema>;

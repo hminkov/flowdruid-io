@@ -101,6 +101,12 @@ model Organisation {
   // of un-onboarded orgs to /onboarding so the first impression
   // isn't an empty dashboard.
   onboardedAt DateTime?
+  // "Full load" points threshold for the capacity formula. A member
+  // whose open tickets sum to this many complexity points reads as
+  // 100% capacity. Per-workspace because team norms vary — a small
+  // ops team and a big eng team won't agree on what "fully loaded"
+  // means. Adjustable by ADMINs via /admin/workspace.
+  fullLoadPoints Int @default(15)
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 

@@ -13,7 +13,7 @@ import {
   ZapIcon,
 } from '../components/icons';
 import { useToast } from '../components/ui';
-import { effectiveCapacity } from '../lib/capacity';
+import { capacityFor, capacityTone, teamCapacityPct, toCapacityMap } from '../lib/capacity';
 
 const availabilityTones: Record<string, string> = {
   AVAILABLE: 'bg-success-bg text-success-text',
@@ -51,22 +51,8 @@ export function AllTeamsPage() {
   const utils = trpc.useUtils();
   const toast = useToast();
   const teamsQuery = trpc.teams.list.useQuery();
-  const todayIso = new Date().toISOString().slice(0, 10);
-  const standupsTodayQuery = trpc.standups.list.useQuery({ date: todayIso });
-
-  const teamCapacity = (teamId: string): { avg: number | null; posted: number } => {
-    const teamStandups = (standupsTodayQuery.data ?? []).filter((s) => s.teamId === teamId);
-    if (teamStandups.length === 0) return { avg: null, posted: 0 };
-    return {
-      avg: Math.round(
-        teamStandups.reduce((sum, s) => sum + s.capacityPct, 0) / teamStandups.length
-      ),
-      posted: teamStandups.length,
-    };
-  };
-
-  const capacityTone = (pct: number) =>
-    pct >= 90 ? 'bg-capacity-full' : pct >= 70 ? 'bg-capacity-high' : 'bg-capacity-normal';
+  const capacitiesQuery = trpc.org.capacities.useQuery();
+  const capacityMap = toCapacityMap(capacitiesQuery.data?.members);
   const broadcastMutation = trpc.integrations.broadcastSlack.useMutation({
     onSuccess: (data) => {
       setBroadcastMsg('');
@@ -197,7 +183,7 @@ export function AllTeamsPage() {
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {teamsQuery.data?.map((team) => {
-          const cap = teamCapacity(team.id);
+          const teamAvg = teamCapacityPct(team.members, capacityMap);
           return (
           <div key={team.id} className="rounded-lg border border-border bg-surface-primary p-4">
             <div className="mb-3 flex items-center justify-between">
@@ -218,16 +204,15 @@ export function AllTeamsPage() {
                   <ZapIcon className="h-3 w-3" />
                   Team capacity
                 </span>
-                <span>{cap.posted}/{team.members.length} posted</span>
               </div>
-              {cap.avg === null ? (
-                <p className="text-xs text-text-tertiary">No standups today.</p>
+              {teamAvg === null ? (
+                <p className="text-xs text-text-tertiary">No members.</p>
               ) : (
                 <div className="flex items-center gap-2">
                   <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-primary">
-                    <div className={`h-full ${capacityTone(cap.avg)}`} style={{ width: `${cap.avg}%` }} />
+                    <div className={`h-full ${capacityTone(teamAvg)}`} style={{ width: `${teamAvg}%` }} />
                   </div>
-                  <span className="text-xs tabular-nums text-text-tertiary">{cap.avg}%</span>
+                  <span className="text-xs tabular-nums text-text-tertiary">{teamAvg}%</span>
                 </div>
               )}
             </div>
@@ -235,10 +220,7 @@ export function AllTeamsPage() {
             <div className="space-y-2">
               {team.members.map((member) => {
                 const [bg, text] = paletteFor(member.id);
-                const memberStandup = (standupsTodayQuery.data ?? []).find(
-                  (s) => s.user.id === member.id,
-                );
-                const { capacity, fromStandup } = effectiveCapacity(memberStandup?.capacityPct);
+                const { capacityPct, openPoints } = capacityFor(capacityMap, member);
                 return (
                   <div key={member.id} className="flex items-center justify-between gap-2">
                     <button
@@ -256,20 +238,16 @@ export function AllTeamsPage() {
                     </button>
                     <div
                       className="flex w-24 shrink-0 items-center gap-1.5"
-                      title={fromStandup ? "From today's standup" : 'No standup today'}
+                      title={`${openPoints} open ticket pts`}
                     >
-                      <div
-                        className={`h-1 flex-1 overflow-hidden rounded-full bg-surface-secondary ${
-                          fromStandup ? '' : 'opacity-50'
-                        }`}
-                      >
+                      <div className="h-1 flex-1 overflow-hidden rounded-full bg-surface-secondary">
                         <div
-                          className={`h-full ${capacityTone(capacity)}`}
-                          style={{ width: `${capacity}%` }}
+                          className={`h-full ${capacityTone(capacityPct)}`}
+                          style={{ width: `${capacityPct}%` }}
                         />
                       </div>
                       <span className="w-8 text-right text-[10px] tabular-nums text-text-tertiary">
-                        {capacity}%
+                        {capacityPct}%
                       </span>
                     </div>
                     <span className={`shrink-0 rounded-pill px-2 py-0.5 text-[10px] ${availabilityTones[member.availability]}`}>

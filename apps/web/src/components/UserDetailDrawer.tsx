@@ -19,6 +19,7 @@ import {
   PriorityDot,
   paletteFor,
 } from './ui';
+import { capacityFor, toCapacityMap } from '../lib/capacity';
 import type { Ticket } from '../features/tasks/types';
 
 const TicketDetailModal = lazy(() =>
@@ -76,6 +77,11 @@ export function UserDetailDrawer({
   const standupQuery = trpc.standups.list.useQuery(
     { userId: userId ?? undefined, date: today },
     { enabled: open }
+  );
+  const capacitiesQuery = trpc.org.capacities.useQuery(undefined, { enabled: open });
+  const capacityMap = useMemo(
+    () => toCapacityMap(capacitiesQuery.data?.members),
+    [capacitiesQuery.data?.members],
   );
 
   const user = useMemo(() => {
@@ -177,25 +183,29 @@ export function UserDetailDrawer({
                   <AvailabilityBadge status={user.availability} />
                 </div>
 
-                {standup ? (
-                  <div>
-                    <div className="mb-1.5 flex items-center gap-1 text-xs text-text-tertiary">
-                      <ZapIcon className="h-3 w-3" />
-                      Capacity today
+                {(() => {
+                  const { capacityPct, openPoints } = capacityFor(capacityMap, user);
+                  if (user.availability === 'ON_LEAVE') {
+                    return (
+                      <p className="flex items-center gap-1.5 text-xs text-text-tertiary">
+                        <PlaneIcon className="h-3 w-3" />
+                        On leave
+                      </p>
+                    );
+                  }
+                  return (
+                    <div>
+                      <div className="mb-1.5 flex items-center justify-between text-xs text-text-tertiary">
+                        <span className="flex items-center gap-1">
+                          <ZapIcon className="h-3 w-3" />
+                          Capacity
+                        </span>
+                        <span>{openPoints} open pts</span>
+                      </div>
+                      <CapacityBar pct={capacityPct} />
                     </div>
-                    <CapacityBar pct={standup.capacityPct} />
-                  </div>
-                ) : user.availability === 'ON_LEAVE' ? (
-                  <p className="flex items-center gap-1.5 text-xs text-text-tertiary">
-                    <PlaneIcon className="h-3 w-3" />
-                    On leave
-                  </p>
-                ) : (
-                  <p className="flex items-center gap-1.5 text-xs text-text-tertiary">
-                    <CalendarIcon className="h-3 w-3" />
-                    No standup today
-                  </p>
-                )}
+                  );
+                })()}
               </div>
 
               {/* Standup text */}

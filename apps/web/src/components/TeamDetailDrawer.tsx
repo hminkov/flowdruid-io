@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { trpc } from '../lib/trpc';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useUserDetail } from '../hooks/useUserDetail';
-import { effectiveCapacity } from '../lib/capacity';
+import { capacityFor, teamCapacityPct, toCapacityMap } from '../lib/capacity';
 import {
   AlertIcon,
   BriefcaseIcon,
@@ -74,20 +74,17 @@ export function TeamDetailDrawer({
   onClose: () => void;
 }) {
   const open = teamId !== null;
-  const todayIso = new Date().toISOString().slice(0, 10);
   const { openUser } = useUserDetail();
   const [openTicket, setOpenTicket] = useState<Ticket | null>(null);
   const trapRef = useFocusTrap<HTMLDivElement>(open);
 
   const teamsQuery = trpc.teams.list.useQuery(undefined, { enabled: open });
-  const standupsQuery = trpc.standups.list.useQuery(
-    { teamId: teamId ?? undefined, date: todayIso },
-    { enabled: open }
-  );
   const ticketsQuery = trpc.tickets.list.useQuery(
     { teamId: teamId ?? undefined },
     { enabled: open }
   );
+  const capacitiesQuery = trpc.org.capacities.useQuery(undefined, { enabled: open });
+  const capacityMap = toCapacityMap(capacitiesQuery.data?.members);
 
   const team = useMemo(() => {
     if (!teamId) return null;
@@ -104,13 +101,6 @@ export function TeamDetailDrawer({
     for (const t of ticketsQuery.data ?? []) grouped[t.status]?.push(t);
     return grouped;
   }, [ticketsQuery.data]);
-
-  const standupByUser = useMemo(() => {
-    type S = NonNullable<typeof standupsQuery.data>[number];
-    const map = new Map<string, S>();
-    for (const s of standupsQuery.data ?? []) map.set(s.user.id, s);
-    return map;
-  }, [standupsQuery.data]);
 
   useEffect(() => {
     if (!open) return;
@@ -129,11 +119,7 @@ export function TeamDetailDrawer({
   const remote = members.filter((m) => m.availability === 'REMOTE').length;
   const leave = members.filter((m) => m.availability === 'ON_LEAVE').length;
 
-  const teamStandups = standupsQuery.data ?? [];
-  const avgCapacity =
-    teamStandups.length > 0
-      ? Math.round(teamStandups.reduce((s, x) => s + x.capacityPct, 0) / teamStandups.length)
-      : null;
+  const avgCapacity = teamCapacityPct(members, capacityMap);
 
   const activeCount =
     (ticketsByStatus.IN_PROGRESS?.length ?? 0) + (ticketsByStatus.IN_REVIEW?.length ?? 0);
@@ -186,11 +172,12 @@ export function TeamDetailDrawer({
                     />
                   </div>
                   <div className="mt-1 text-xs text-text-tertiary">
-                    {teamStandups.length}/{members.length} posted
+                    Avg across {members.filter((m) => m.availability !== 'ON_LEAVE').length} active member
+                    {members.filter((m) => m.availability !== 'ON_LEAVE').length === 1 ? '' : 's'}
                   </div>
                 </>
               ) : (
-                <p className="text-sm text-text-tertiary">No standups yet today.</p>
+                <p className="text-sm text-text-tertiary">No active members.</p>
               )}
             </div>
 
@@ -246,8 +233,7 @@ export function TeamDetailDrawer({
             <div className="space-y-1.5">
               {members.map((m) => {
                 const palette = paletteFor(m.id);
-                const s = standupByUser.get(m.id);
-                const { capacity, fromStandup } = effectiveCapacity(s?.capacityPct);
+                const { capacityPct, openPoints } = capacityFor(capacityMap, m);
                 return (
                   <button
                     key={m.id}
@@ -264,19 +250,15 @@ export function TeamDetailDrawer({
                       <div className="truncate text-sm text-text-primary">{m.name}</div>
                       <div
                         className="mt-1 flex items-center gap-2"
-                        title={fromStandup ? "From today's standup" : 'No standup today'}
+                        title={`${openPoints} open ticket pts`}
                       >
-                        <div
-                          className={`h-1 w-20 overflow-hidden rounded-full bg-surface-secondary ${
-                            fromStandup ? '' : 'opacity-50'
-                          }`}
-                        >
+                        <div className="h-1 w-20 overflow-hidden rounded-full bg-surface-secondary">
                           <div
-                            className={`h-full ${capacityTone(capacity)}`}
-                            style={{ width: `${capacity}%` }}
+                            className={`h-full ${capacityTone(capacityPct)}`}
+                            style={{ width: `${capacityPct}%` }}
                           />
                         </div>
-                        <span className="text-[10px] text-text-tertiary">{capacity}%</span>
+                        <span className="text-[10px] text-text-tertiary">{capacityPct}%</span>
                       </div>
                     </div>
                     <span

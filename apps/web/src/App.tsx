@@ -34,6 +34,7 @@ import { ProfilePage } from './pages/ProfilePage';
 import { InboxPage } from './pages/InboxPage';
 import { AuditLogPage } from './pages/AuditLogPage';
 import { ActivityPage } from './pages/ActivityPage';
+import { WorkspaceSettingsPage } from './pages/WorkspaceSettingsPage';
 
 export function App() {
   const [trpcClient] = useState(createTrpcClient);
@@ -181,6 +182,14 @@ export function App() {
                 element={
                   <ProtectedRoute requiredRole="ADMIN">
                     <Layout><IntegrationsPage /></Layout>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin/workspace"
+                element={
+                  <ProtectedRoute requiredRole="ADMIN">
+                    <Layout><WorkspaceSettingsPage /></Layout>
                   </ProtectedRoute>
                 }
               />

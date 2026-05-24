@@ -6,6 +6,12 @@ import { useTeamDetail } from '../hooks/useTeamDetail';
 import { usePersistedLocalState } from '../hooks/usePersistedState';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { trpc } from '../lib/trpc';
+import {
+  capacityFor as capacityForMember,
+  capacityTone,
+  teamCapacityPct,
+  toCapacityMap,
+} from '../lib/capacity';
 import type { Ticket } from '../features/tasks/types';
 
 const TicketDetailModal = lazy(() =>
@@ -77,19 +83,6 @@ const paletteFor = (id: string) => {
   return avatarPalettes[Math.abs(hash) % avatarPalettes.length]!;
 };
 
-const capacityTone = (pct: number) =>
-  pct >= 90 ? 'bg-capacity-full' : pct >= 70 ? 'bg-capacity-high' : 'bg-capacity-normal';
-
-// Deterministic mock capacity per user — used when a standup hasn't been posted
-// today. Gives every member a plausible-looking load % in the 45–95% range,
-// stable across reloads so the UI never flickers between numbers.
-const mockCapacity = (userId: string, availability: string): number => {
-  if (availability === 'ON_LEAVE') return 0;
-  let hash = 0;
-  for (let i = 0; i < userId.length; i++) hash = (hash * 31 + userId.charCodeAt(i)) | 0;
-  return 45 + (Math.abs(hash) % 50);
-};
-
 function CapacityBar({ pct, thin = false }: { pct: number; thin?: boolean }) {
   return (
     <div className="flex items-center gap-2">
@@ -157,7 +150,7 @@ type MemberWithCapacity = {
   availability: string;
   role?: string;
   capacity: number;
-  capacityFromStandup: boolean;
+  openPoints: number;
 };
 
 type TeamStats = {
@@ -187,10 +180,23 @@ export function DashboardPage() {
     teamId: user?.teamId ?? undefined,
   });
   const inboxPreviewQuery = trpc.notifications.list.useQuery({ filter: 'unread', limit: 3 });
+  const capacitiesQuery = trpc.org.capacities.useQuery();
+  const capacityMap = useMemo(
+    () => toCapacityMap(capacitiesQuery.data?.members),
+    [capacitiesQuery.data?.members],
+  );
+  // Standups feed the "Who's working on what" section below — today's
+  // narrative text, yesterday, blockers. They no longer drive capacity.
   const standupsTodayQuery = trpc.standups.list.useQuery({
     teamId: user?.teamId ?? undefined,
     date: todayIso,
   });
+  const standupByUser = useMemo(() => {
+    type S = NonNullable<typeof standupsTodayQuery.data>[number];
+    const map = new Map<string, S>();
+    for (const s of standupsTodayQuery.data ?? []) map.set(s.user.id, s);
+    return map;
+  }, [standupsTodayQuery.data]);
 
   // Filter: 'my' (user's team), 'all', or a specific team id
   const [teamFilter, setTeamFilter] = useState<string>(user?.teamId ? 'my' : 'all');
@@ -237,13 +243,6 @@ export function DashboardPage() {
     if (user?.teamId && teamFilter === 'all') setTeamFilter('my');
   }, [user?.teamId]);
 
-  const standupByUser = useMemo(() => {
-    type Standup = NonNullable<typeof standupsTodayQuery.data>[number];
-    const map = new Map<string, Standup>();
-    for (const s of standupsTodayQuery.data ?? []) map.set(s.user.id, s);
-    return map;
-  }, [standupsTodayQuery.data]);
-
   const activeTicketsByUser = useMemo(() => {
     // "Active" = anything a dev is working on right now: BLOCKED counts
     // because they're still the owner, IN_REVIEW and READY_FOR_VERIFICATION
@@ -282,14 +281,11 @@ export function DashboardPage() {
   const inProgressCount =
     ticketsQuery.data?.filter((t) => t.status === 'IN_PROGRESS').length ?? 0;
 
-  const totalStandups = standupsTodayQuery.data?.length ?? 0;
-  const avgCapacity =
-    totalStandups > 0
-      ? Math.round(
-          (standupsTodayQuery.data ?? []).reduce((sum, s) => sum + s.capacityPct, 0) /
-            totalStandups
-        )
-      : null;
+  // Org-wide avg capacity = mean of every active (non-on-leave) member's
+  // capacity. Mirrors the team-level rollup so the header number reads
+  // consistently with the per-team and per-member ones below.
+  const allMembers = (teamsQuery.data ?? []).flatMap((t) => t.members);
+  const avgCapacity = teamCapacityPct(allMembers, capacityMap);
 
   const dateLabel = new Date().toLocaleDateString(undefined, {
     weekday: 'long',
@@ -299,27 +295,18 @@ export function DashboardPage() {
 
   const myTeamName = teamsQuery.data?.find((t) => t.id === user?.teamId)?.name;
 
-  // Look up each member's capacity %: use today's standup if posted, otherwise
-  // fall back to a deterministic mock. Drives both per-dev and per-team numbers.
-  const memberCapacity = (
-    m: { id: string; availability: string },
-  ): { capacity: number; capacityFromStandup: boolean } => {
-    const standup = standupByUser.get(m.id);
-    if (standup) return { capacity: standup.capacityPct, capacityFromStandup: true };
-    return { capacity: mockCapacity(m.id, m.availability), capacityFromStandup: false };
-  };
-
-  // Pre-computed team stats used by the overview section.
+  // Pre-computed team stats used by the overview section. Capacity
+  // comes from the org-wide map populated by `org.capacities`, so the
+  // numbers always agree with the team drawer and the AllTeams page.
   const teamStats: TeamStats[] = (teamsQuery.data ?? []).map((team) => {
-    const standups = (standupsTodayQuery.data ?? []).filter((s) => s.teamId === team.id);
-    const members: MemberWithCapacity[] = team.members.map((m) => ({
-      ...m,
-      ...memberCapacity(m),
-    }));
-    const avgCap =
-      members.length > 0
-        ? Math.round(members.reduce((sum, m) => sum + m.capacity, 0) / members.length)
-        : 0;
+    const teamStandupCount = (standupsTodayQuery.data ?? []).filter(
+      (s) => s.teamId === team.id,
+    ).length;
+    const members: MemberWithCapacity[] = team.members.map((m) => {
+      const { capacityPct, openPoints } = capacityForMember(capacityMap, m);
+      return { ...m, capacity: capacityPct, openPoints };
+    });
+    const avgCap = teamCapacityPct(team.members, capacityMap) ?? 0;
     const lead = members.find((m) => m.role === 'TEAM_LEAD');
     return {
       id: team.id,
@@ -330,12 +317,14 @@ export function DashboardPage() {
       remote: members.filter((m) => m.availability === 'REMOTE').length,
       leave: members.filter((m) => m.availability === 'ON_LEAVE').length,
       avgCapacity: avgCap,
-      standupsPosted: standups.length,
+      standupsPosted: teamStandupCount,
       members,
       lead,
       isMyTeam: team.id === user?.teamId,
     };
   });
+
+  const totalStandups = standupsTodayQuery.data?.length ?? 0;
 
   return (
     <div className="mx-auto max-w-content">
@@ -870,15 +859,7 @@ export function DashboardPage() {
               return t.id === teamFilter;
             })
             .map((team) => {
-              const teamStandups = (standupsTodayQuery.data ?? []).filter(
-                (s) => s.teamId === team.id
-              );
-              const avg =
-                teamStandups.length > 0
-                  ? Math.round(
-                      teamStandups.reduce((sum, s) => sum + s.capacityPct, 0) / teamStandups.length
-                    )
-                  : null;
+              const avg = teamCapacityPct(team.members, capacityMap);
               const availCount = team.members.filter((m) => m.availability === 'AVAILABLE').length;
               const busyCount = team.members.filter((m) => m.availability === 'BUSY').length;
               const remoteCount = team.members.filter((m) => m.availability === 'REMOTE').length;
@@ -996,18 +977,26 @@ export function DashboardPage() {
                         </p>
                       ) : (
                         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                          {members.map((member) => (
-                            <MemberCard
-                              key={member.id}
-                              member={member}
-                              standup={standupByUser.get(member.id)}
-                              tickets={(activeTicketsByUser.get(member.id) ?? []) as NonNullable<
-                                typeof ticketsQuery.data
-                              >}
-                              onOpen={() => openUser(member.id)}
-                              onOpenTicket={(t) => setOpenTicket(t as Ticket)}
-                            />
-                          ))}
+                          {members.map((member) => {
+                            const { capacityPct, openPoints } = capacityForMember(
+                              capacityMap,
+                              member,
+                            );
+                            return (
+                              <MemberCard
+                                key={member.id}
+                                member={member}
+                                capacityPct={capacityPct}
+                                openPoints={openPoints}
+                                standup={standupByUser.get(member.id)}
+                                tickets={(activeTicketsByUser.get(member.id) ?? []) as NonNullable<
+                                  typeof ticketsQuery.data
+                                >}
+                                onOpen={() => openUser(member.id)}
+                                onOpenTicket={(t) => setOpenTicket(t as Ticket)}
+                              />
+                            );
+                          })}
                         </div>
                       )}
                     </div>
@@ -1388,12 +1377,16 @@ function TeamsModal({
 
 function MemberCard({
   member,
+  capacityPct,
+  openPoints,
   standup,
   tickets,
   onOpen,
   onOpenTicket,
 }: {
   member: Member;
+  capacityPct: number;
+  openPoints: number;
   standup?: Standup;
   tickets: TicketLite[];
   onOpen: () => void;
@@ -1432,19 +1425,14 @@ function MemberCard({
         </button>
       </header>
 
-      <div className="mb-3">
-        {standup ? (
-          <CapacityBar pct={standup.capacityPct} />
-        ) : member.availability === 'ON_LEAVE' ? (
+      <div className="mb-3" title={`${openPoints} open ticket pts`}>
+        {member.availability === 'ON_LEAVE' ? (
           <div className="flex items-center gap-1.5 text-xs text-text-tertiary">
             <PlaneIcon className="h-3 w-3" />
             On leave
           </div>
         ) : (
-          <div className="flex items-center gap-1.5 text-xs text-text-tertiary">
-            <CalendarIcon className="h-3 w-3" />
-            No standup today
-          </div>
+          <CapacityBar pct={capacityPct} />
         )}
       </div>
 
