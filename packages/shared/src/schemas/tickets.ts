@@ -5,6 +5,10 @@ export const createTicketSchema = z.object({
   description: z.string().optional(),
   priority: z.enum(['LOW', 'MEDIUM', 'HIGH']).default('MEDIUM'),
   teamId: z.string(),
+  // Workload score (1–10) used by the capacity formula. Optional —
+  // leave null and the formula falls back to priority weights
+  // (HIGH=5, MEDIUM=3, LOW=1).
+  complexityPoints: z.number().int().min(1).max(10).nullable().optional(),
   assigneeIds: z.array(z.string()).optional(),
 });
 

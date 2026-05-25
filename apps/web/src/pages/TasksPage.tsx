@@ -24,6 +24,8 @@ export function TasksPage() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [createPriority, setCreatePriority] = useState<Priority>('MEDIUM');
+  // Empty string = "use the priority fallback" (HIGH=5/MEDIUM=3/LOW=1).
+  const [createPoints, setCreatePoints] = useState<string>('');
 
   // Filters — URL-persisted so links are shareable
   const [sourceFilter, setSourceFilter] = usePersistedState('source', '');
@@ -109,6 +111,7 @@ export function TasksPage() {
       setShowCreate(false);
       setTitle('');
       setDescription('');
+      setCreatePoints('');
       toast.push({ kind: 'success', title: 'Task created' });
     },
     onError: (e) => toast.push({ kind: 'error', title: 'Create failed', message: e.message }),
@@ -397,11 +400,16 @@ export function TasksPage() {
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!user?.teamId) return;
+                const parsed = createPoints.trim() === '' ? null : Number.parseInt(createPoints, 10);
                 createMutation.mutate({
                   title,
                   description,
                   priority: createPriority,
                   teamId: user.teamId,
+                  complexityPoints:
+                    parsed !== null && Number.isFinite(parsed) && parsed >= 1 && parsed <= 10
+                      ? parsed
+                      : null,
                 });
               }}
               className="space-y-3"
@@ -421,15 +429,35 @@ export function TasksPage() {
                 rows={3}
                 className="w-full rounded border border-border bg-surface-primary px-3 py-2 text-base text-text-primary placeholder:text-text-tertiary"
               />
-              <select
-                value={createPriority}
-                onChange={(e) => setCreatePriority(e.target.value as Priority)}
-                className="min-h-input w-full rounded border border-border bg-surface-primary px-3 text-base text-text-primary"
-              >
-                <option value="LOW">Low</option>
-                <option value="MEDIUM">Medium</option>
-                <option value="HIGH">High</option>
-              </select>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="text-sm">
+                  <span className="mb-1 block text-text-secondary">Priority</span>
+                  <select
+                    value={createPriority}
+                    onChange={(e) => setCreatePriority(e.target.value as Priority)}
+                    className="min-h-input w-full rounded border border-border bg-surface-primary px-3 text-base text-text-primary"
+                  >
+                    <option value="LOW">Low</option>
+                    <option value="MEDIUM">Medium</option>
+                    <option value="HIGH">High</option>
+                  </select>
+                </label>
+                <label className="text-sm">
+                  <span className="mb-1 block text-text-secondary">Complexity (1–10)</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={10}
+                    value={createPoints}
+                    onChange={(e) => setCreatePoints(e.target.value)}
+                    placeholder="auto"
+                    className="min-h-input w-full rounded border border-border bg-surface-primary px-3 text-base text-text-primary placeholder:text-text-tertiary"
+                  />
+                  <span className="mt-1 block text-[11px] text-text-tertiary">
+                    Empty = fall back to priority weight.
+                  </span>
+                </label>
+              </div>
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
