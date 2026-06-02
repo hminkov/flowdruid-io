@@ -20,7 +20,7 @@ jobs:
       # Gitleaks scans the commit history for common secret patterns
       # (AWS, GitHub tokens, slack xoxb-*, private keys, etc).
       - name: Run gitleaks
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
